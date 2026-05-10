@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STJ | Controle de Informativos</title>
+    
+    <!-- Tipografia -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS para Estilização -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        legal: {
+                            dark: '#0f172a', // Slate 900
+                            muted: '#64748b', // Slate 500
+                            bg: '#f8fafc', // Slate 50
+                            accent: '#334155' // Slate 700
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js para Visualização de Dados -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body { background-color: #f8fafc; }
+        
+        /* Checkbox Customizado Minimalista */
+        .custom-checkbox {
+            appearance: none;
+            background-color: #fff;
+            margin: 0;
+            font: inherit;
+            color: currentColor;
+            width: 1.15em;
+            height: 1.15em;
+            border: 2px solid #cbd5e1;
+            border-radius: 0.25em;
+            display: grid;
+            place-content: center;
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+        }
+        .custom-checkbox::before {
+            content: "";
+            width: 0.65em;
+            height: 0.65em;
+            transform: scale(0);
+            transition: 120ms transform ease-in-out;
+            box-shadow: inset 1em 1em white;
+            background-color: white;
+            transform-origin: center;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        .custom-checkbox:checked {
+            background-color: #0f172a;
+            border-color: #0f172a;
+        }
+        .custom-checkbox:checked::before { transform: scale(1); }
+
+        .info-card { transition: opacity 0.3s ease, background-color 0.2s ease; }
+        .info-completed { opacity: 0.6; }
+        .info-completed span.title { text-decoration: line-through; }
+        
+        /* Estilos do Toast (Notificação) */
+        .toast-enter { transform: translateY(100%); opacity: 0; }
+        .toast-enter-active { transform: translateY(0); opacity: 1; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .toast-leave { transform: translateY(10%); opacity: 0; transition: all 0.3s ease-in; }
+    </style>
+</head>
+<body class="text-legal-dark antialiased min-h-screen pb-12 relative">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-legal-dark rounded flex items-center justify-center text-white font-bold text-sm">
+                    STJ
+                </div>
+                <h1 class="text-xl font-semibold tracking-tight hidden sm:block">Estudo de Informativos</h1>
+                <h1 class="text-xl font-semibold tracking-tight sm:hidden">Informativos</h1>
+            </div>
+            <div class="text-sm font-medium text-legal-muted bg-slate-100 px-3 py-1.5 rounded-full" id="global-progress">
+                0% Concluído
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Coluna Esquerda: Gráficos e Resumo -->
+        <div class="lg:col-span-1 space-y-6">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:sticky lg:top-24">
+                <h2 class="text-lg font-semibold mb-1">Métricas de Evolução</h2>
+                <p class="text-sm text-legal-muted mb-6">Acompanhamento do seu ciclo de leitura</p>
+                
+                <div class="relative w-full h-64">
+                    <canvas id="progressChart"></canvas>
+                </div>
+                
+                <div class="mt-6 space-y-3" id="stats-container">
+                    <!-- Estatísticas injetadas dinamicamente -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Coluna Direita: Formulário e Listas -->
+        <div class="lg:col-span-2 space-y-6">
+            
+            <!-- Formulário de Adição Manual -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-sm font-semibold text-legal-dark flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Adicionar Informativo
+                    </h2>
+                </div>
+                <form id="add-form" class="flex flex-col sm:flex-row gap-4 items-end">
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-slate-500 mb-1.5" for="new-id">Número do Info.</label>
+                        <input type="number" id="new-id" required placeholder="Ex: 888" min="1" 
+                               class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:border-legal-dark focus:ring-1 focus:ring-legal-dark transition-colors">
+                    </div>
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-slate-500 mb-1.5" for="new-date">Data de Publicação</label>
+                        <input type="date" id="new-date" required 
+                               class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:border-legal-dark focus:ring-1 focus:ring-legal-dark transition-colors text-slate-700">
+                    </div>
+                    <button type="submit" class="w-full sm:w-auto bg-legal-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-slate-800 transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-legal-dark">
+                        Salvar
+                    </button>
+                </form>
+            </div>
+
+            <!-- Container das Listas por Ano -->
+            <div id="lists-container" class="space-y-6">
+                <!-- Listas injetadas via JS -->
+            </div>
+            
+        </div>
+
+    </main>
+
+    <!-- Container de Notificações (Toasts) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * ==========================================
+         * DADOS BASE
+         * ==========================================
+         */
+        const RAW_DATA = [
+            // Ano 2026
+            { id: 887, date: '5/5/2026', year: 2026 }, { id: 886, date: '28/4/2026', year: 2026 },
+            { id: 885, date: '22/4/2026', year: 2026 }, { id: 884, date: '14/4/2026', year: 2026 },
+            { id: 883, date: '31/3/2026', year: 2026 }, { id: 882, date: '24/3/2026', year: 2026 },
+            { id: 881, date: '17/3/2026', year: 2026 }, { id: 880, date: '10/3/2026', year: 2026 },
+            { id: 879, date: '3/3/2026', year: 2026 }, { id: 878, date: '24/2/2026', year: 2026 },
+            { id: 877, date: '18/2/2026', year: 2026 }, { id: 876, date: '10/2/2026', year: 2026 },
+            { id: 875, date: '3/2/2026', year: 2026 },
+            // Ano 2025
+            { id: 874, date: '16/12/2025', year: 2025 }, { id: 873, date: '9/12/2025', year: 2025 },
+            { id: 872, date: '2/12/2025', year: 2025 }, { id: 871, date: '18/11/2025', year: 2025 },
+            { id: 870, date: '11/11/2025', year: 2025 }, { id: 869, date: '4/11/2025', year: 2025 },
+            { id: 868, date: '28/10/2025', year: 2025 }, { id: 867, date: '21/10/2025', year: 2025 },
+            { id: 866, date: '14/10/2025', year: 2025 }, { id: 865, date: '7/10/2025', year: 2025 },
+            { id: 864, date: '30/9/2025', year: 2025 }, { id: 863, date: '23/9/2025', year: 2025 },
+            { id: 862, date: '16/9/2025', year: 2025 }, { id: 861, date: '9/9/2025', year: 2025 },
+            { id: 860, date: '2/9/2025', year: 2025 }, { id: 859, date: '26/8/2025', year: 2025 },
+            { id: 858, date: '19/8/2025', year: 2025 }, { id: 857, date: '12/8/2025', year: 2025 },
+            { id: 856, date: '5/8/2025', year: 2025 }, { id: 855, date: '1/7/2025', year: 2025 },
+            { id: 854, date: '17/6/2025', year: 2025 }, { id: 853, date: '10/6/2025', year: 2025 },
+            { id: 852, date: '3/6/2025', year: 2025 }, { id: 851, date: '27/5/2025', year: 2025 },
+            { id: 850, date: '20/5/2025', year: 2025 }, { id: 849, date: '13/5/2025', year: 2025 },
+            { id: 848, date: '29/4/2025', year: 2025 }, { id: 847, date: '15/4/2025', year: 2025 },
+            { id: 846, date: '8/4/2025', year: 2025 }, { id: 845, date: '1/4/2025', year: 2025 },
+            { id: 844, date: '25/3/2025', year: 2025 }, { id: 843, date: '18/3/2025', year: 2025 },
+            { id: 842, date: '11/3/2025', year: 2025 }, { id: 841, date: '25/2/2025', year: 2025 },
+            { id: 840, date: '18/2/2025', year: 2025 }, { id: 839, date: '11/2/2025', year: 2025 },
+            { id: 838, date: '4/2/2025', year: 2025 }
+        ];
+
+        /**
+         * ==========================================
+         * ESTADO E PERSISTÊNCIA
+         * ==========================================
+         */
+        const STORAGE_KEY_READ = '@stj-dashboard:readState';
+        const STORAGE_KEY_CUSTOM = '@stj-dashboard:customData';
+        
+        let appState = [];
+        let chartInstance = null;
+
+        function initData() {
+            const savedState = JSON.parse(localStorage.getItem(STORAGE_KEY_READ)) || {};
+            const customData = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM)) || [];
+
+            // Mescla dados nativos com os adicionados pelo usuário
+            const combinedData = [...RAW_DATA, ...customData];
+
+            appState = combinedData.map(item => ({
+                ...item,
+                read: !!savedState[item.id]
+            }));
+        }
+
+        function persistReadState() {
+            const stateDict = {};
+            appState.forEach(item => {
+                if (item.read) stateDict[item.id] = true;
+            });
+            localStorage.setItem(STORAGE_KEY_READ, JSON.stringify(stateDict));
+        }
+
+        function persistCustomItem(newItem) {
+            const customData = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM)) || [];
+            customData.push(newItem);
+            localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(customData));
+        }
+
+        /**
+         * ==========================================
+         * UI COMPONENTS (Toast & DOM)
+         * ==========================================
+         */
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const bgColor = type === 'error' ? 'bg-red-600' : 'bg-slate-900';
+            toast.className = `${bgColor} text-white px-5 py-3 rounded-lg shadow-xl text-sm font-medium flex items-center gap-2 toast-enter`;
+            
+            // Ícone condicional
+            const iconHTML = type === 'error' 
+                ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`
+                : `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+            
+            toast.innerHTML = `${iconHTML} ${message}`;
+            container.appendChild(toast);
+
+            // Animação de entrada
+            requestAnimationFrame(() => {
+                toast.classList.remove('toast-enter');
+                toast.classList.add('toast-enter-active');
+            });
+
+            // Animação de saída
+            setTimeout(() => {
+                toast.classList.remove('toast-enter-active');
+                toast.classList.add('toast-leave');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, 3000);
+        }
+
+        function renderLists() {
+            const container = document.getElementById('lists-container');
+            container.innerHTML = ''; 
+
+            const years = [...new Set(appState.map(i => i.year))].sort((a, b) => b - a);
+
+            years.forEach(year => {
+                // Filtra pelo ano e garante a ordem decrescente pelo ID
+                const infosFromYear = appState
+                    .filter(i => i.year === year)
+                    .sort((a, b) => b.id - a.id);
+                
+                const section = document.createElement('section');
+                section.className = 'bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm';
+                
+                const header = document.createElement('div');
+                header.className = 'bg-slate-50 border-b border-slate-200 px-5 py-3 sm:px-6 sm:py-4 flex justify-between items-center';
+                header.innerHTML = `
+                    <h3 class="text-base sm:text-lg font-semibold text-legal-dark">Ano ${year}</h3>
+                    <span class="text-xs font-medium bg-white border border-slate-200 px-2 py-1 rounded text-slate-500 shadow-sm">
+                        ${infosFromYear.length} Informativos
+                    </span>
+                `;
+                section.appendChild(header);
+
+                const ul = document.createElement('ul');
+                ul.className = 'divide-y divide-slate-100';
+
+                infosFromYear.forEach(info => {
+                    const li = document.createElement('li');
+                    const stateClasses = info.read ? 'info-completed bg-slate-50/50' : 'bg-white';
+                    
+                    li.className = `px-5 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between hover:bg-slate-50 cursor-pointer info-card ${stateClasses}`;
+                    
+                    // Texto atualizado: "Publicação:" removido. Mantido apenas a data e badge caso customizado.
+                    const customBadge = info.custom ? `<span class="ml-2 text-[10px] uppercase bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-bold">Adicionado</span>` : '';
+
+                    li.innerHTML = `
+                        <label class="flex items-center gap-4 w-full cursor-pointer">
+                            <input 
+                                type="checkbox" 
+                                class="custom-checkbox shrink-0" 
+                                data-id="${info.id}" 
+                                ${info.read ? 'checked' : ''}
+                            >
+                            <div class="flex flex-col">
+                                <div class="flex items-center">
+                                    <span class="title font-medium text-legal-dark text-sm sm:text-base">Informativo ${info.id}</span>
+                                    ${customBadge}
+                                </div>
+                                <span class="text-xs text-legal-muted mt-0.5">${info.date}</span>
+                            </div>
+                        </label>
+                    `;
+                    ul.appendChild(li);
+                });
+
+                section.appendChild(ul);
+                container.appendChild(section);
+            });
+
+            // Evita criar múltiplos event listeners
+            container.removeEventListener('change', handleToggleRead);
+            container.addEventListener('change', handleToggleRead);
+        }
+
+        function handleToggleRead(event) {
+            if (event.target.type === 'checkbox') {
+                const infoId = parseInt(event.target.dataset.id, 10);
+                const isChecked = event.target.checked;
+                
+                const itemIndex = appState.findIndex(i => i.id === infoId);
+                if (itemIndex > -1) {
+                    appState[itemIndex].read = isChecked;
+                    persistReadState();
+                    
+                    const li = event.target.closest('li');
+                    if (isChecked) {
+                        li.classList.add('info-completed', 'bg-slate-50/50');
+                        li.classList.remove('bg-white');
+                    } else {
+                        li.classList.remove('info-completed', 'bg-slate-50/50');
+                        li.classList.add('bg-white');
+                    }
+                    
+                    updateMetrics();
+                }
+            }
+        }
+
+        /**
+         * ==========================================
+         * INSERÇÃO MANUAL DE DADOS
+         * ==========================================
+         */
+        document.getElementById('add-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const idInput = document.getElementById('new-id').value;
+            const dateInput = document.getElementById('new-date').value; // Formato padrão: YYYY-MM-DD
+            
+            const numId = parseInt(idInput, 10);
+            
+            // Validação de duplicidade
+            if (appState.some(i => i.id === numId)) {
+                showToast(`O Informativo ${numId} já existe na lista.`, 'error');
+                return;
+            }
+
+            // Tratamento da data para DD/MM/YYYY e extração do Ano
+            const [year, month, day] = dateInput.split('-');
+            const formattedDate = `${parseInt(day, 10)}/${parseInt(month, 10)}/${year}`;
+            const numYear = parseInt(year, 10);
+
+            // Objeto do novo informativo
+            const newItem = {
+                id: numId,
+                date: formattedDate,
+                year: numYear,
+                custom: true // Flag para identificar dado inserido pelo usuário
+            };
+
+            // Salva no LocalStorage de dados customizados
+            persistCustomItem(newItem);
+
+            // Atualiza estado em memória
+            newItem.read = false;
+            appState.push(newItem);
+
+            // Feedback Visual
+            renderLists();
+            updateMetrics();
+            e.target.reset();
+            
+            showToast(`Informativo ${numId} adicionado com sucesso!`, 'success');
+        });
+
+        /**
+         * ==========================================
+         * MÓDULO DO GRÁFICO (Chart.js)
+         * ==========================================
+         */
+        function calculateMetrics() {
+            const years = [...new Set(appState.map(i => i.year))].sort((a, b) => b - a);
+            const data = { labels: years, percentages: [], statsText: [] };
+            
+            let globalTotal = appState.length;
+            let globalRead = 0;
+
+            years.forEach(year => {
+                const items = appState.filter(i => i.year === year);
+                const readItems = items.filter(i => i.read).length;
+                const total = items.length;
+                const percent = total === 0 ? 0 : Math.round((readItems / total) * 100);
+                
+                globalRead += readItems;
+                data.percentages.push(percent);
+                data.statsText.push({ year, read: readItems, total, percent });
+            });
+
+            const globalPercent = globalTotal === 0 ? 0 : Math.round((globalRead / globalTotal) * 100);
+
+            return { chartData: data, globalPercent };
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            const metrics = calculateMetrics();
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: metrics.chartData.labels.map(l => `Ano ${l}`),
+                    datasets: [{
+                        label: '% Concluído',
+                        data: metrics.chartData.percentages,
+                        backgroundColor: '#0f172a',
+                        borderRadius: 6,
+                        barThickness: 24,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            padding: 12,
+                            titleFont: { family: 'Inter', size: 13 },
+                            bodyFont: { family: 'Inter', size: 14, weight: 'bold' },
+                            callbacks: { label: (context) => `${context.raw}% Concluído` }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            min: 0,
+                            max: 100,
+                            grid: { display: true, color: '#f1f5f9', drawBorder: false },
+                            ticks: { font: { family: 'Inter' }, color: '#64748b', stepSize: 25, callback: (v) => v + '%' }
+                        },
+                        y: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: { font: { family: 'Inter', weight: '500' }, color: '#0f172a' }
+                        }
+                    },
+                    animation: { duration: 400, easing: 'easeOutQuart' }
+                }
+            });
+            
+            renderStatsPanel(metrics);
+        }
+
+        function updateMetrics() {
+            const metrics = calculateMetrics();
+            
+            if (chartInstance) {
+                // Atualiza os labels e os dados (caso um novo ano tenha sido adicionado)
+                chartInstance.data.labels = metrics.chartData.labels.map(l => `Ano ${l}`);
+                chartInstance.data.datasets[0].data = metrics.chartData.percentages;
+                chartInstance.update();
+            }
+
+            renderStatsPanel(metrics);
+        }
+
+        function renderStatsPanel(metrics) {
+            document.getElementById('global-progress').textContent = `${metrics.globalPercent}% Concluído`;
+
+            const container = document.getElementById('stats-container');
+            container.innerHTML = metrics.chartData.statsText.map(stat => `
+                <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100 transition-colors">
+                    <span class="text-sm font-medium text-legal-dark">${stat.year}</span>
+                    <div class="text-right">
+                        <span class="text-xs text-legal-muted block">${stat.read} de ${stat.total} informativos</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * ==========================================
+         * INITIALIZATION
+         * ==========================================
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            initData();
+            renderLists();
+            initChart();
+        });
+
+    </script>
+</body>
+</html>
+
+
+```
